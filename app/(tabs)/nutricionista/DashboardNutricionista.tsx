@@ -37,7 +37,7 @@ export default function NutricionistaScreen() {
         style={styles.Button}
         onPress={() => router.push("/(nutricionista)/analise-ia")}
       >
-        <Text style={styles.ButtonText}>Análise com IA.</Text>
+        <Text style={styles.ButtonText}>Plano alimentar.</Text>
       </Pressable>
 
       <Pressable

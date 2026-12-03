@@ -153,7 +153,7 @@ export default function DashboardNutricionistaScreen() {
       >
         <Text style={styles.iconeAcao}>🤖</Text>
         <View style={styles.infoAcao}>
-          <Text style={styles.tituloAcao}>Assistente & Análise IA</Text>
+          <Text style={styles.tituloAcao}>Plano alimentar</Text>
           <Text style={styles.subtituloAcao}>
             Analisar parâmetros nutricionais e gerar diagnósticos assistidos por
             IA.

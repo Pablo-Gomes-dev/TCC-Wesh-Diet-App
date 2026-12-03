@@ -133,6 +133,40 @@ def obter_plano_nutricionista(plano_id: int, usuario: dict = Depends(exigir_nutr
     return {"id":r[0],"paciente_id":r[1],"nutricionista_id":r[2],"conteudo":r[3],"status":r[4],"modelo":r[5],"versao_prompt":r[6],"contexto_geracao":r[7] or {},"observacao_revisao":r[8],"criado_em":r[9].isoformat(),"atualizado_em":r[10].isoformat(),"aprovado_em":r[11].isoformat() if r[11] else None,"revisao_solicitada_em":r[12].isoformat() if r[12] else None}
 
 
+@router.get("/nutricionista/planos/pacientes/{paciente_id}/ultimo")
+def obter_ultimo_plano_paciente(paciente_id: int, usuario: dict = Depends(exigir_nutricionista)):
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            if not verificar_vinculo_nutricionista_paciente(usuario["id"], paciente_id):
+                raise HTTPException(status_code=403, detail="Você não possui vínculo ativo com este paciente.")
+            cur.execute(
+                """SELECT id,paciente_id,nutricionista_id,conteudo_json,status,modelo,versao_prompt,
+                          contexto_geracao,observacao_revisao,criado_em,atualizado_em,aprovado_em,revisao_solicitada_em
+                   FROM planos_alimentares WHERE paciente_id=%s AND nutricionista_id=%s
+                   ORDER BY criado_em DESC,id DESC LIMIT 1""",
+                (paciente_id, usuario["id"]),
+            )
+            r = cur.fetchone()
+    if not r:
+        return {"plano": None}
+    return {"plano": {"id":r[0],"paciente_id":r[1],"nutricionista_id":r[2],"conteudo":r[3],"status":r[4],"modelo":r[5],"versao_prompt":r[6],"contexto_geracao":r[7] or {},"observacao_revisao":r[8],"criado_em":r[9].isoformat(),"atualizado_em":r[10].isoformat(),"aprovado_em":r[11].isoformat() if r[11] else None,"revisao_solicitada_em":r[12].isoformat() if r[12] else None}}
+
+
+@router.get("/nutricionista/planos/pacientes/{paciente_id}/lista")
+def listar_planos_paciente(paciente_id: int, usuario: dict = Depends(exigir_nutricionista)):
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            if not verificar_vinculo_nutricionista_paciente(usuario["id"], paciente_id):
+                raise HTTPException(status_code=403, detail="Você não possui vínculo ativo com este paciente.")
+            cur.execute(
+                """SELECT id,status,modelo,criado_em FROM planos_alimentares
+                   WHERE paciente_id=%s AND nutricionista_id=%s ORDER BY criado_em DESC,id DESC""",
+                (paciente_id, usuario["id"]),
+            )
+            planos = [{"id":r[0],"status":r[1],"modelo":r[2],"criado_em":r[3].isoformat() if r[3] else None} for r in cur.fetchall()]
+    return {"planos": planos}
+
+
 @router.patch("/nutricionista/planos/{plano_id}")
 def editar_plano(plano_id: int, dados: EditarPlanoRequest, usuario: dict = Depends(exigir_nutricionista)):
     conteudo = dados.conteudo.model_dump()
@@ -174,6 +208,25 @@ def aprovar_plano(plano_id: int, usuario: dict = Depends(exigir_nutricionista)):
             cur.execute("UPDATE planos_alimentares SET status='aprovado',aprovado_por=%s,aprovado_em=NOW(),atualizado_em=NOW() WHERE id=%s RETURNING id", (usuario["id"], plano_id))
             conn.commit()
     return {"sucesso": True, "status": "aprovado"}
+
+
+@router.post("/nutricionista/planos/{plano_id}/recusar")
+def recusar_plano(plano_id: int, dados: RevisaoPlanoRequest, usuario: dict = Depends(exigir_nutricionista)):
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """UPDATE planos_alimentares
+                   SET status='rejeitado', observacao_revisao=%s,
+                       revisao_solicitada_por=%s, revisao_solicitada_em=NOW(), atualizado_em=NOW()
+                   WHERE id=%s AND nutricionista_id=%s AND status IN ('rascunho','revisao_solicitada')
+                   RETURNING id""",
+                (dados.observacao, usuario["id"], plano_id, usuario["id"]),
+            )
+            r = cur.fetchone()
+            conn.commit()
+    if not r:
+        raise HTTPException(status_code=404, detail="Plano não encontrado ou não pode ser recusado.")
+    return {"sucesso": True, "status": "rejeitado"}
 
 
 @router.get("/paciente/meu-plano")

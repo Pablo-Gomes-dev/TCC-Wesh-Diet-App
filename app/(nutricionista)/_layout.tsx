@@ -61,7 +61,7 @@ export default function NutricionistaTabLayout() {
       <Tabs.Screen
         name="analise-ia"
         options={{
-          title: "IA",
+          title: "Plano alimentar",
           tabBarIcon: ({ color }) => (
             <MaterialIcons name="psychology" size={28} color={color} />
           ),

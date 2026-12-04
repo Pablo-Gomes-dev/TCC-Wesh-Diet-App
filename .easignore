@@ -1,0 +1,23 @@
+.gitignore
+
+# Cache e arquivos temporários locais
+.pytest-temp/
+.pytest-temp-old/
+.pytest-temp*/
+.pytest_cache/
+Backend/.pytest_cache/
+__pycache__/
+**/__pycache__/
+.expo/
+
+# Ambientes virtuais e artefatos locais
+Backend/venv/
+*.backup
+*.pyc
+
+# Segredos locais
+.env
+Backend/.env
+
+# Dependências instaladas localmente
+node_modules/

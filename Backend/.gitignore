@@ -20,3 +20,6 @@ storage_privado/
 
 # .ENV DO BACKEND
 Backend/.env
+
+#backup do projeto 
+wishdiet.backup

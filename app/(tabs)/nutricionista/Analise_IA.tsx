@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 type Paciente = { id: number; nome: string; email: string };
-type PlanoResumo = { id: number; status: string; modelo?: string; criado_em?: string };
+type PlanoResumo = { id: number; status: string; modelo?: string; criado_em?: string; objetivo?: string; nutricao_incompleta?: boolean };
 
 export default function AssistenteIAScreen() {
   const [pacientes, setPacientes] = useState<Paciente[]>([]);
@@ -12,6 +12,7 @@ export default function AssistenteIAScreen() {
   const [planos, setPlanos] = useState<PlanoResumo[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [carregandoPlanos, setCarregandoPlanos] = useState(false);
+  const [filtro, setFiltro] = useState("todos");
 
   useEffect(() => {
     apiFetch<{ pacientes: Paciente[] }>("/nutricionista/planos/pacientes")
@@ -49,9 +50,10 @@ export default function AssistenteIAScreen() {
       </View>
       {selecionado !== null && <View style={styles.box}>
         <Text style={styles.sectionTitle}>Planos gerados</Text>
-        {carregandoPlanos ? <ActivityIndicator color="#2563EB" /> : planos.length === 0 ? <Text style={styles.empty}>Este paciente ainda n?o possui planos gerados.</Text> : planos.map((plano) => (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filters}>{["todos", "rascunho", "revisao_solicitada", "aprovado", "rejeitado", "arquivado"].map((status) => <Pressable key={status} style={[styles.filter, filtro === status && styles.filterSelected]} onPress={() => setFiltro(status)}><Text style={filtro === status ? styles.filterTextSelected : styles.filterText}>{status === "todos" ? "Todos" : status.replace("_", " ")}</Text></Pressable>)}</ScrollView>
+        {carregandoPlanos ? <ActivityIndicator color="#2563EB" /> : planos.filter((p) => filtro === "todos" || p.status === filtro).length === 0 ? <Text style={styles.empty}>Nenhum plano encontrado para este filtro.</Text> : planos.filter((p) => filtro === "todos" || p.status === filtro).map((plano) => (
           <Pressable key={plano.id} style={styles.plan} onPress={() => router.push({ pathname: "/(nutricionista)/plano", params: { planoId: String(plano.id) } })}>
-            <View><Text style={styles.patientName}>Plano #{plano.id}</Text><Text style={styles.email}>{plano.criado_em ? new Date(plano.criado_em).toLocaleDateString("pt-BR") : "Data n?o informada"} ? {plano.status}</Text></View>
+            <View style={{ flex: 1 }}><Text style={styles.patientName}>Plano #{plano.id}</Text><Text style={styles.email}>{plano.criado_em ? new Date(plano.criado_em).toLocaleString("pt-BR") : "Data não informada"} · {plano.status.replace("_", " ")}</Text><Text style={styles.email}>{plano.objetivo || "Objetivo não informado"}{plano.nutricao_incompleta ? " · valores nutricionais indisponíveis" : ""}</Text></View>
             <Text style={styles.access}>Abrir ?</Text>
           </Pressable>
         ))}
@@ -70,4 +72,5 @@ const styles = StyleSheet.create({
   patientName: { fontSize: 15, fontWeight: "700", color: "#1F2937" }, email: { fontSize: 13, color: "#6B7280", marginTop: 3 },
   plan: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 12, borderTopWidth: 1, borderTopColor: "#E5E7EB" },
   access: { color: "#2563EB", fontWeight: "700" }, empty: { color: "#6B7280", paddingVertical: 12 },
+  filters: { marginBottom: 10 }, filter: { paddingVertical: 8, paddingHorizontal: 10, borderRadius: 16, backgroundColor: "#F3F4F6", marginRight: 6 }, filterSelected: { backgroundColor: "#2563EB" }, filterText: { color: "#4B5563", fontSize: 12 }, filterTextSelected: { color: "#FFF", fontSize: 12, fontWeight: "700" },
 });

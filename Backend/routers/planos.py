@@ -180,11 +180,14 @@ def listar_planos_paciente(paciente_id: int, usuario: dict = Depends(exigir_nutr
             if not verificar_vinculo_nutricionista_paciente(usuario["id"], paciente_id):
                 raise HTTPException(status_code=403, detail="Você não possui vínculo ativo com este paciente.")
             cur.execute(
-                """SELECT id,status,modelo,criado_em FROM planos_alimentares
+                """SELECT id,status,modelo,conteudo_json,criado_em FROM planos_alimentares
                    WHERE paciente_id=%s AND nutricionista_id=%s ORDER BY criado_em DESC,id DESC""",
                 (paciente_id, usuario["id"]),
             )
-            planos = [{"id":r[0],"status":r[1],"modelo":r[2],"criado_em":r[3].isoformat() if r[3] else None} for r in cur.fetchall()]
+            planos = [{"id":r[0],"status":r[1],"modelo":r[2],"criado_em":r[4].isoformat() if r[4] else None,
+                       "objetivo": (r[3] or {}).get("objetivo_nutricional"),
+                       "status_nutricional": (r[3] or {}).get("nutricao", {}).get("status"),
+                       "nutricao_incompleta": (r[3] or {}).get("nutricao", {}).get("status") == "erro"} for r in cur.fetchall()]
     return {"planos": planos}
 
 
@@ -211,7 +214,7 @@ def editar_plano(plano_id: int, dados: EditarPlanoRequest, usuario: dict = Depen
 def solicitar_revisao(plano_id: int, dados: RevisaoPlanoRequest, usuario: dict = Depends(exigir_nutricionista)):
     with get_db_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("UPDATE planos_alimentares SET status='revisao_solicitada',observacao_revisao=%s,revisao_solicitada_por=%s,revisao_solicitada_em=NOW(),atualizado_em=NOW() WHERE id=%s AND nutricionista_id=%s RETURNING id", (dados.observacao, usuario["id"], plano_id, usuario["id"]))
+            cur.execute("UPDATE planos_alimentares SET status='revisao_solicitada',observacao_revisao=%s,revisao_solicitada_por=%s,revisao_solicitada_em=NOW(),atualizado_em=NOW() WHERE id=%s AND nutricionista_id=%s AND status IN ('rascunho','revisao_solicitada') RETURNING id", (dados.observacao, usuario["id"], plano_id, usuario["id"]))
             r=cur.fetchone(); conn.commit()
     if not r: raise HTTPException(status_code=404, detail="Plano não encontrado.")
     return {"sucesso": True, "status": "revisao_solicitada"}
@@ -224,6 +227,8 @@ def aprovar_plano(plano_id: int, usuario: dict = Depends(exigir_nutricionista)):
             cur.execute("SELECT paciente_id,conteudo_json,status FROM planos_alimentares WHERE id=%s AND nutricionista_id=%s", (plano_id, usuario["id"]))
             r=cur.fetchone()
             if not r: raise HTTPException(status_code=404, detail="Plano não encontrado.")
+            if r[2] not in ("rascunho", "revisao_solicitada"):
+                raise HTTPException(status_code=409, detail="Somente rascunhos ou planos em revisão podem ser aprovados.")
             conteudo_obj = PlanoAlimentar.model_validate(r[1] or {})
             validar_conteudo_plano(conteudo_obj)
             conteudo = _calcular_sem_bloquear(conteudo_obj, conn)

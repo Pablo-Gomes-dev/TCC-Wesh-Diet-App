@@ -21,3 +21,17 @@ Backend/.env
 
 # Dependências instaladas localmente
 node_modules/
+
+# Caches and build outputs used only by the local Android/Gradle build.
+# Keeping these out of the EAS archive also avoids uploading active lock files.
+/.gradle-home/
+/.gradle-home/**
+/.gradle-home*
+android/.gradle/
+android/.gradle/**
+android/build/
+android/build/**
+android/app/build/
+android/app/build/**
+android-backup/
+android-backup/**

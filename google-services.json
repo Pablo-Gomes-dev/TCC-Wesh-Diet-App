@@ -14,11 +14,11 @@
       },
       "oauth_client": [
         {
-          "client_id": "160287113942-2a16sa6p99gnsd1qodhcrj4c0vl4r5jg.apps.googleusercontent.com",
+          "client_id": "160287113942-jdjkgqnekhvp2h5ju2p8hli10v1dchp6.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.wishdiet.app",
-            "certificate_hash": "5e8f16062ea3cd2c4a0d547876baa6f38cabf625"
+            "certificate_hash": "af6c7c9c8de4e5b4781f10afc223afe15771ec59"
           }
         },
         {

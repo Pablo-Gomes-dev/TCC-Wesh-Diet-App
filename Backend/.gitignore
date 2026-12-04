@@ -17,3 +17,6 @@ __pycache__/
 
 # ARMAZENAMENTO PRIVADO DE ARQUIVOS PDF DE EXAMES (DADOS SENSÍVEIS DE SAÚDE - LGPD)
 storage_privado/
+
+# .ENV DO BACKEND
+Backend/.env

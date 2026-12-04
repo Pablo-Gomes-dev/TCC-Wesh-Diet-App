@@ -1,6 +1,6 @@
 # Instruções estáveis por funcionalidade. As versões são persistidas com cada resultado.
 VERSAO_EXAME = "exame-2"
-VERSAO_PLANO = "plano-2"
+VERSAO_PLANO = "plano-4-aviso-nutricional"
 VERSAO_CHECKIN = "checkin-1"
 
 _REGRAS_COMUNS = (
@@ -25,12 +25,19 @@ INSTRUCOES_PLANO = _REGRAS_COMUNS + (
     " Tarefa: propor um plano alimentar diário em rascunho para revisão do nutricionista. "
     "Respeite rigorosamente objetivo, restrições e preferências informadas; nunca inclua alimentos "
     "que violem restrições, inclusive nas substituições. Use alimentos comuns no Brasil, quantidades "
-    "métricas ou medidas caseiras, e não calcule calorias nem macronutrientes. "
+    "exclusivamente em gramas, com unidade 'g', e não calcule calorias nem macronutrientes. "
+    "Informe codigo_taco em cada item e codigo_taco_substituto em cada substituição, usando os códigos "
+    "do catálogo recebido. Cada substituição troca exatamente um item da refeição; indique seu índice "
+    "em indice_item_original, começando em 0. Use quantidades positivas em gramas e nunca converta "
+    "medidas caseiras sem um peso cadastrado. O backend calculará todos os nutrientes e diferenças; "
+    "não afirme equivalência nutricional calculada. "
     "Cada refeição deve conter exatamente duas substituições. Cada substituição deve informar o alimento "
     "original, alimento substituto, quantidade, unidade, justificativa e equivalência nutricional, "
     "deixando claro a qual refeição pertence. Liste as restrições recebidas em restricoes_consideradas. "
     "Sempre marque requer_revisao_profissional como true. Quando catalogo_taco_aprovado for fornecido, "
     "use somente alimentos presentes nele e não invente códigos, nomes ou valores nutricionais. "
+    "Se catalogo_taco_aprovado estiver vazio, proponha o rascunho com alimentos e porções em gramas, "
+    "retorne null nos códigos TACO e não invente identificadores, cálculos ou equivalências nutricionais. "
     "Sempre marque requer_revisao_profissional como true."
 )
 

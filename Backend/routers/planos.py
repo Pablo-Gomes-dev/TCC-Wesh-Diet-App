@@ -1,4 +1,5 @@
 import json
+import logging
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -6,11 +7,26 @@ from pydantic import BaseModel, Field
 
 from auth import exigir_nutricionista, exigir_paciente, verificar_vinculo_nutricionista_paciente
 from database import get_db_connection
-from schemas.plano_schema import PlanoAlimentar
+from schemas.plano_schema import PlanoAlimentar, PlanoGerado
 from services import auditoria, consentimento, openai_service, prompts
-from routers.taco import catalogo_aprovado
+from services.nutricao import carregar_catalogo, calcular_plano, plano_sem_calculo
 
 router = APIRouter(tags=["planos"])
+log = logging.getLogger("wishdiet.nutricao")
+
+
+def _calcular_sem_bloquear(plano, conn, importacoes_esperadas=None):
+    try:
+        # Savepoint: uma consulta TACO com erro não deve invalidar a gravação do plano.
+        with conn.transaction():
+            with conn.cursor() as cur:
+                catalogo = carregar_catalogo(cur)
+                if importacoes_esperadas is not None and {a['importacao_id'] for a in catalogo.values()} != importacoes_esperadas:
+                    raise ValueError("Catálogo alterado durante a geração")
+                return calcular_plano(plano, catalogo)
+    except Exception as erro:
+        log.warning("Cálculo nutricional indisponível: %s", type(erro).__name__)
+        return plano_sem_calculo(plano)
 
 
 class GerarPlanoRequest(BaseModel):
@@ -89,13 +105,18 @@ def gerar_plano(dados: GerarPlanoRequest, usuario: dict = Depends(exigir_nutrici
         with conn.cursor() as cur:
             contexto = _contexto(cur, dados.paciente_id, usuario["id"])
             try:
-                catalogo = catalogo_aprovado(cur)
-            except Exception:
-                catalogo = []
+                with conn.transaction():
+                    base_taco = carregar_catalogo(cur)
+            except Exception as erro:
+                log.warning("Catálogo nutricional indisponível: %s", type(erro).__name__)
+                base_taco = {}
+            catalogo = [{"codigo_taco": codigo, "nome": a["nome"], "categoria": a["categoria"]}
+                        for codigo, a in base_taco.items()]
     consentimento.exigir_consentimento_ia(dados.paciente_id)
+    schema_plano = PlanoGerado if catalogo else PlanoAlimentar
     entrada = {"paciente": {"objetivo": contexto["objetivo"], "restricoes": contexto["restricoes"], "observacoes": contexto["observacoes"], "dados_iniciais": contexto["dados_iniciais"]}, "ultima_evolucao": contexto["ultima_evolucao"], "catalogo_taco_aprovado": catalogo}
     try:
-        resultado = openai_service.gerar_estruturado(funcionalidade=openai_service.Funcionalidade.PLANO, instrucoes=prompts.INSTRUCOES_PLANO, dados=entrada, schema=PlanoAlimentar, usuario_id=usuario["id"], paciente_id=dados.paciente_id)
+        resultado = openai_service.gerar_estruturado(funcionalidade=openai_service.Funcionalidade.PLANO, instrucoes=prompts.INSTRUCOES_PLANO, dados=entrada, schema=schema_plano, usuario_id=usuario["id"], paciente_id=dados.paciente_id)
     except openai_service.IAIndisponivelError as erro:
         if erro.codigo != "resposta_invalida":
             raise
@@ -103,7 +124,7 @@ def gerar_plano(dados: GerarPlanoRequest, usuario: dict = Depends(exigir_nutrici
             " A tentativa anterior foi invalida. Gere novamente e confira antes de responder: "
             "nao deixe refeicoes vazias, cada refeicao deve ter itens e exatamente duas substituicoes."
         )
-        resultado = openai_service.gerar_estruturado(funcionalidade=openai_service.Funcionalidade.PLANO, instrucoes=instrucoes_corretivas, dados=entrada, schema=PlanoAlimentar, usuario_id=usuario["id"], paciente_id=dados.paciente_id)
+        resultado = openai_service.gerar_estruturado(funcionalidade=openai_service.Funcionalidade.PLANO, instrucoes=instrucoes_corretivas, dados=entrada, schema=schema_plano, usuario_id=usuario["id"], paciente_id=dados.paciente_id)
     try:
         validar_conteudo_plano(resultado.dados)
     except HTTPException:
@@ -111,11 +132,11 @@ def gerar_plano(dados: GerarPlanoRequest, usuario: dict = Depends(exigir_nutrici
             " A resposta anterior falhou na validacao de negocio. Gere novamente um plano completo: "
             "pelo menos uma refeicao, itens em cada refeicao e exatamente duas substituicoes por refeicao."
         )
-        resultado = openai_service.gerar_estruturado(funcionalidade=openai_service.Funcionalidade.PLANO, instrucoes=instrucoes_corretivas, dados=entrada, schema=PlanoAlimentar, usuario_id=usuario["id"], paciente_id=dados.paciente_id)
+        resultado = openai_service.gerar_estruturado(funcionalidade=openai_service.Funcionalidade.PLANO, instrucoes=instrucoes_corretivas, dados=entrada, schema=schema_plano, usuario_id=usuario["id"], paciente_id=dados.paciente_id)
         validar_conteudo_plano(resultado.dados)
-    plano_json = resultado.dados.model_dump()
     with get_db_connection() as conn:
         with conn.cursor() as cur:
+            plano_json = _calcular_sem_bloquear(resultado.dados, conn, {a['importacao_id'] for a in base_taco.values()})
             cur.execute("""INSERT INTO planos_alimentares (paciente_id,nutricionista_id,conteudo_json,status,gerado_por_ia,modelo,versao_prompt,contexto_geracao)
                          VALUES (%s,%s,%s::jsonb,'rascunho',TRUE,%s,%s,%s::jsonb) RETURNING id,criado_em,atualizado_em""", (dados.paciente_id, usuario["id"], json.dumps(plano_json, ensure_ascii=False), resultado.modelo, prompts.VERSAO_PLANO, json.dumps(entrada, ensure_ascii=False)))
             r = cur.fetchone(); conn.commit()
@@ -173,6 +194,7 @@ def editar_plano(plano_id: int, dados: EditarPlanoRequest, usuario: dict = Depen
     validar_conteudo_plano(dados.conteudo)
     with get_db_connection() as conn:
         with conn.cursor() as cur:
+            conteudo = _calcular_sem_bloquear(dados.conteudo, conn)
             cur.execute("""UPDATE planos_alimentares
                            SET conteudo_json=%s::jsonb, status='rascunho', observacao_revisao=NULL,
                                revisao_solicitada_por=NULL, revisao_solicitada_em=NULL, atualizado_em=NOW()
@@ -204,10 +226,11 @@ def aprovar_plano(plano_id: int, usuario: dict = Depends(exigir_nutricionista)):
             if not r: raise HTTPException(status_code=404, detail="Plano não encontrado.")
             conteudo_obj = PlanoAlimentar.model_validate(r[1] or {})
             validar_conteudo_plano(conteudo_obj)
+            conteudo = _calcular_sem_bloquear(conteudo_obj, conn)
             cur.execute("UPDATE planos_alimentares SET status='arquivado',atualizado_em=NOW() WHERE paciente_id=%s AND status='aprovado'", (r[0],))
-            cur.execute("UPDATE planos_alimentares SET status='aprovado',aprovado_por=%s,aprovado_em=NOW(),atualizado_em=NOW() WHERE id=%s RETURNING id", (usuario["id"], plano_id))
+            cur.execute("UPDATE planos_alimentares SET status='aprovado',conteudo_json=%s::jsonb,aprovado_por=%s,aprovado_em=NOW(),atualizado_em=NOW() WHERE id=%s RETURNING id", (json.dumps(conteudo, ensure_ascii=False), usuario["id"], plano_id))
             conn.commit()
-    return {"sucesso": True, "status": "aprovado"}
+    return {"sucesso": True, "status": "aprovado", "conteudo": conteudo}
 
 
 @router.post("/nutricionista/planos/{plano_id}/recusar")

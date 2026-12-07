@@ -63,7 +63,7 @@ export default function NutricionistaTabLayout() {
         options={{
           title: "Plano alimentar",
           tabBarIcon: ({ color }) => (
-            <MaterialIcons name="psychology" size={28} color={color} />
+            <MaterialIcons name="restaurant" size={28} color={color} />
           ),
         }}
       />

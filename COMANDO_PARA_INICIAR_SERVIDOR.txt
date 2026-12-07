@@ -1,0 +1,100 @@
+WISHDIET — COMANDOS PARA DESENVOLVIMENTO (POWERSHELL)
+====================================================
+
+Abra dois terminais PowerShell na raiz do projeto:
+
+  C:\Users\arian\WishDiet\TCC-Wesh-Diet-App
+
+O PostgreSQL 18 está instalado como serviço do Windows e inicia automaticamente.
+Para conferir se está ativo:
+
+  Get-Service postgresql-x64-18
+
+Se estiver parado, inicie o PowerShell como administrador e execute:
+
+  Start-Service postgresql-x64-18
+
+
+1. PRIMEIRA VEZ: GERAR O APK DE DESENVOLVIMENTO
+-----------------------------------------------
+
+Este projeto usa o perfil "development" do eas.json, configurado para gerar APK
+com Expo Dev Client. A compilação é feita na nuvem pelo EAS; é necessário ter
+uma conta Expo com acesso ao projeto.
+
+No PowerShell, na raiz do projeto:
+
+  Set-Location 'C:\Users\arian\WishDiet\TCC-Wesh-Diet-App'
+  $env:Path = "$PWD\.dev-tools\node-v22.23.5-win-x64;$env:Path"
+  npx.cmd eas-cli@latest login
+  npx.cmd eas-cli@latest build --platform android --profile development
+
+Ao terminar, abra o link do build informado pelo EAS, baixe o APK e instale-o
+no celular Android. Esta etapa normalmente só precisa ser repetida quando as
+dependências ou configurações nativas do aplicativo mudarem.
+
+
+2. TERMINAL 1: INICIAR O BACKEND
+--------------------------------
+
+No primeiro PowerShell:
+
+  Set-Location 'C:\Users\arian\WishDiet\TCC-Wesh-Diet-App\Backend'
+  .\.venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
+O backend fica disponível em:
+
+  http://localhost:8000/
+
+Mantenha este terminal aberto. Para parar o servidor, pressione Ctrl+C.
+
+
+3. TERMINAL 2: INICIAR O EXPO PARA O APK DE DESENVOLVIMENTO
+----------------------------------------------------------
+
+No segundo PowerShell, na raiz do projeto:
+
+  Set-Location 'C:\Users\arian\WishDiet\TCC-Wesh-Diet-App'
+  $env:Path = "$PWD\.dev-tools\node-v22.23.5-win-x64;$env:Path"
+  npx.cmd expo start --dev-client --lan
+
+Com o APK de desenvolvimento instalado, conecte o celular à mesma rede Wi-Fi
+do computador e leia o QR code mostrado pelo Expo. Mantenha os dois terminais
+(backend e Expo) abertos enquanto testa. Para parar o Expo, pressione Ctrl+C.
+
+
+4. CONFIGURAR O ENDEREÇO DA API NO CELULAR
+------------------------------------------
+
+O celular precisa acessar o backend pelo IPv4 do computador, não por localhost.
+Descubra o IPv4 com:
+
+  ipconfig
+
+No arquivo .env da raiz, defina o endereço da API usando esse IPv4, por exemplo:
+
+  EXPO_PUBLIC_API_URL=http://192.168.1.25:8000
+
+Substitua 192.168.1.25 pelo IPv4 real do computador. Reinicie o Expo depois de
+alterar o arquivo. O celular e o computador devem permanecer na mesma rede; se
+o Firewall do Windows perguntar, permita o Node.js na rede privada.
+
+Para Android Emulator, use http://10.0.2.2:8000 como endereço da API. Para
+executar a interface web no próprio computador, use http://127.0.0.1:8000.
+
+
+5. RESUMO DOS COMANDOS DIÁRIOS
+------------------------------
+
+Terminal 1 (Backend, dentro da pasta Backend):
+
+  .\.venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
+Terminal 2 (Expo, na raiz do projeto):
+
+  $env:Path = "$PWD\.dev-tools\node-v22.23.5-win-x64;$env:Path"
+  npx.cmd expo start --dev-client --lan
+
+O comando --dev-client abre o projeto no APK de desenvolvimento instalado no
+dispositivo. Se alterar bibliotecas nativas ou plugins do Expo, gere e instale
+um novo APK pelo comando EAS da seção 1.

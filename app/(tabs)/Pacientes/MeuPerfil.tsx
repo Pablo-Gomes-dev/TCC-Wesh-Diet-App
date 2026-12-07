@@ -7,6 +7,7 @@
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
+import { apiFetch } from "@/services/api";
 import React, { useEffect, useState } from "react";
 import {
     Alert,
@@ -114,11 +115,37 @@ export default function DetalhesDoPacienteScreen() {
     };
 
     try {
+      const idadeNumero = Number(idade.replace(",", "."));
+      const pesoNumero = Number(peso.replace(",", "."));
+      const alturaNumero = Number(altura.replace(",", "."));
+
+      if (![idadeNumero, pesoNumero, alturaNumero].every(Number.isFinite)) {
+        Alert.alert("Dados inválidos", "Confira idade, peso e altura.");
+        return;
+      }
+
+      await apiFetch("/paciente/perfil-inicial", {
+        method: "PUT",
+        body: {
+          nome: nome.trim(),
+          idade: idadeNumero,
+          peso: pesoNumero,
+          altura: alturaNumero,
+          objetivo: objetivo.trim() || null,
+          restricoes: restricoes.trim() || null,
+          observacoes: observacoes.trim() || null,
+        },
+      });
       await AsyncStorage.setItem("paciente", JSON.stringify(paciente));
       Alert.alert("Sucesso", "Dados do paciente salvos com sucesso!");
     } catch (error) {
       console.error("Erro ao salvar os dados do paciente:", error);
-      Alert.alert("Erro", "Ocorreu um erro ao salvar os dados do paciente.");
+      Alert.alert(
+        "Erro",
+        error instanceof Error
+          ? `Não foi possível salvar os dados no servidor: ${error.message}`
+          : "Não foi possível salvar os dados do paciente no servidor.",
+      );
     }
   };
 
